@@ -233,10 +233,13 @@ const G9_CHAPTERS = [
     { title: 'Chapter 6', sections: [{ title: '6.1 Linear equations', nodes: NODES61 }, { title: '6.2 Fractions and decimals', nodes: NODES62 }, { title: '6.3 Inequalities', nodes: NODES63 }, { title: '6.4 Solving inequalities', nodes: NODES64 }, { title: '6.5 Solving inequalities (more)', nodes: NODES65 }, { title: '6.6 Linear relations', nodes: NODES66 }] },
 ]
 
+// Grade 9: the built-in chapters plus the bank chapters that have no built-in lessons (public/bank/g9.json), in chapter order
+const chNo = (t: string) => Number(/\d+/.exec(t)?.[0] ?? 0)
+const g9Chapters = (bankChapters?: ReturnType<typeof buildBankExercises>['chapters']) => [...G9_CHAPTERS, ...(bankChapters ?? [])].sort((a, b) => chNo(a.title) - chNo(b.title))
+
 // left: the exercises of sections 5.1 and 5.2 (the built ones open on click)
 function Side({ current, onOpen, results, grade, loaded, resumeRef, bankChapters }: { bankChapters?: ReturnType<typeof buildBankExercises>['chapters']; current: number; onOpen: (no: number) => void; results: Record<number, (Result | undefined)[]>; grade: number; loaded: boolean; resumeRef: { current: () => void } }) {
-  const g9 = G9_CHAPTERS
-  const chapters = grade === 9 ? g9 : bankChapters ?? []
+  const chapters = grade === 9 ? g9Chapters(bankChapters) : bankChapters ?? []
   const sections = chapters.flatMap((c) => c.sections)
   const [closed, setClosed] = useState<Record<string, boolean>>(() => Object.fromEntries([...chapters, ...sections].map((s) => [s.title, !LAST_OPEN.includes(s.title)]))) // every section starts folded; click a section title to unfold its exercises
   // an exercise with every question done is 'first' (all right first time) or 'learned' (some needed the lesson)
@@ -256,7 +259,7 @@ function Side({ current, onOpen, results, grade, loaded, resumeRef, bankChapters
   resumeRef.current = resume
   // an address (#g8/1.1/4) opens that exercise and unfolds its section; without one: the latest exercise
   useEffect(() => {
-    if (!loaded) return
+    if (!loaded || (grade === 9 && !bankChapters)) return // Grade 9: wait for its bank chapters (Side is remounted when they arrive), so an address there can be found
     const t = keyOfHash(window.location.hash)
     const hit = t == null ? undefined : chapters.flatMap((c) => c.sections.map((s) => ({ c: c.title, s: s.title, nodes: s.nodes }))).find((x) => x.nodes.some((n) => n.no === t))
     if (t != null && hit && EXERCISES[t]) {
@@ -356,11 +359,11 @@ function Header({ grade, onGrade, done, total, email, onContinue, slot, onRoadma
 function Quiz({ userId, email }: { userId: string; email: string }) {
   const [grade, setGrade] = useState(() => { const k = keyOfHash(window.location.hash); return k ? gradeOfKey(k) : 9 })
   const [bank, setBank] = useState<Record<number, ReturnType<typeof buildBankExercises>['chapters']>>({}) // grades 8, 10-12: loaded when first chosen
-  useEffect(() => { if (grade !== 9) chooseGrade(grade) }, []) // eslint-disable-line react-hooks/exhaustive-deps -- an address of a grade 8-12 exercise: load that grade
+  useEffect(() => { chooseGrade(grade) }, []) // eslint-disable-line react-hooks/exhaustive-deps -- load the bank of the grade shown (Grade 9 has bank chapters too)
   useEffect(() => { const f = () => window.location.reload(); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f) }, []) // a new address typed or opened from outside: start again from it
   const chooseGrade = (g: number) => {
     setGrade(g)
-    if (g === 9 || bank[g]) return
+    if (bank[g]) return
     loadBank(g)
       .then((d) => {
         const b = buildBankExercises(d)
@@ -433,10 +436,10 @@ function Quiz({ userId, email }: { userId: string; email: string }) {
   }
   // search / roadmap: open an exercise of the open grade and unfold its section in the left list
   const goTo = (n: number) => { open(n); setSideNonce((x) => x + 1); setRoadmap(false) }
-  const finderChapters = useMemo<FCh[]>(() => (grade === 9 ? G9_CHAPTERS : bank[grade] ?? []).map((c) => ({ title: c.title, sections: c.sections.map((sec) => ({ title: sec.title, nodes: sec.nodes.filter((n) => !REGULAR_OF[n.no] && EXERCISES[n.no]).map((n) => ({ no: n.no, name: n.name, show: n.show, parts: n.parts })) })) })), [grade, bank])
+  const finderChapters = useMemo<FCh[]>(() => (grade === 9 ? g9Chapters(bank[9]) : bank[grade] ?? []).map((c) => ({ title: c.title, sections: c.sections.map((sec) => ({ title: sec.title, nodes: sec.nodes.filter((n) => !REGULAR_OF[n.no] && EXERCISES[n.no]).map((n) => ({ no: n.no, name: n.name, show: n.show, parts: n.parts })) })) })), [grade, bank])
   // the question texts of an exercise: the first of every part (the sample shown in the roadmap), then a few more for the search
   const finderTexts = useCallback((n: number) => { const qs = EXERCISES[n]?.questions ?? []; return [...qs.map((q) => q.tex), ...qs.flatMap((q) => q.practice.slice(1, 3).map((p) => p.tex))].filter((t): t is string => typeof t === 'string') }, [])
-  const finderRender = useMemo(() => (grade === 9 ? (t: string) => html(t).__html : rich), [grade])
+  const finderRender = useMemo(() => (grade === 9 ? (t: string) => (t.includes('\\(') ? rich(t) : html(t).__html) : rich), [grade])
   const finderProps = { chapters: finderChapters, texts: finderTexts, render: finderRender, onGo: goTo }
   useEffect(() => { mainRef.current?.scrollTo({ top: 0 }) }, [no, i, stage, px])
   const next = () => (i + 1 < ex.questions.length ? jump(i + 1) : setStage('done'))
