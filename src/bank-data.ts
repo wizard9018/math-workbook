@@ -184,6 +184,7 @@ const card = (b: BankQ) => {
   const text = `<div class="px-2 py-3 text-center text-xl leading-relaxed">${stem(b.q)}</div>`
   const pic = b.sv ? `<div class="w-full max-w-xs">${b.sv}</div>` : b.f ? `<div class="w-full max-w-[15.5rem]">${figureHtml(b.f)}</div>` : ''
   if (!pic) return text
+  if (b.sv?.includes('data-big')) return `<div class="flex flex-col items-center gap-2"><div class="w-full ${b.sv.includes('data-pair') ? 'max-w-3xl' : 'max-w-md'}">${b.sv}</div>${text}</div>` // a graph (two graphs side by side) to read values from (G8 7.2, 7.4): big, with the question under it
   if (b.f && (b.f as { big?: boolean }).big) return `<div class="flex flex-col items-center gap-2"><div class="w-full max-w-md">${figureHtml(b.f)}</div>${text}</div>` // a graph that needs room: big, with the question under it
   return `<div class="flex flex-col items-center gap-3 md:flex-row md:items-center md:gap-6"><div class="flex shrink-0 justify-center md:w-[16rem]">${pic}</div><div class="min-w-0 flex-1">${text}</div></div>`
 }
